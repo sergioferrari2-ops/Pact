@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PAC - COMANDO OPERACIONAL</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        body { font-family: system-ui, sans-serif; background-color: #020617; color: white; margin: 0; overflow-x: hidden; }
+        input, select, textarea { color: #000 !important; background-color: #ffffff !important; border: 2px solid #cbd5e1 !important; outline: none; }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // CONFIGURAÇÃO ATUALIZADA
+        const firebaseConfig = {
+          apiKey: "AIzaSyCHg2b0Iux756-DOy-Tvn9eW1sBrmnZ1tQ",
+          authDomain: "pac-app-d4902.firebaseapp.com",
+          projectId: "pac-app-d4902",
+          storageBucket: "pac-app-d4902.firebasestorage.app",
+          messagingSenderId: "166631220940",
+          appId: "1:166631220940:web:4ae3f20593fb0a301e0469"
+        };
+
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+        const CODIGO_OFICIAL = "COERJ2026";
+
+        function App() {
+            const [view, setView] = useState("home");
+            const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("pac_user") || "null"));
+            const [chamados, setChamados] = useState([]);
+            const [activeTab, setActiveTab] = useState("lista");
+
+            useEffect(() => {
+                const unsubscribe = db.collection("Chamados")
+                    .orderBy("hora_timestamp", "desc")
+                    .onSnapshot((snapshot) => {
+                        const lista = snapshot.docs.map(doc => ({
+                            id: doc.id,
+                            ...doc.data()
+                        }));
+                        setChamados(lista);
+                        if (window.lucide) window.lucide.createIcons();
+                    });
+                return () => unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (window.lucide) window.lucide.createIcons();
+            }, [view, activeTab, chamados]);
+
+            // CORREÇÃO DO ERRO net::ERR_UNKNOWN_URL_SCHEME
+            const abrirMaps = (endereco) => {
+                const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`;
+                window.open(url, '_blank');
+            };
+
+            const avancarEtapa = async (c) => {
+                const docRef = db.collection("Chamados").doc(c.id);
+                if (c.status === "Aguardando") {
+         const url = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(endereco);
+                    abrirMaps(c.origem);
+                } else if (c.status === "Em Trânsito") {
+                    await docRef.update({ status: "No Destino" });
+                    abrirMaps(c.destino);
+                } else {
+                    if(confirm("Deseja finalizar e remover esta missão?")) {
+                        await docRef.delete();
+                    }
+                }
+            };
+
+            const deletarChamado = async (id) => {
+                if(confirm("Excluir chamado permanentemente?")) {
+                    await db.collection("Chamados").doc(id).delete();
+                }
+            };
+
+            if (!user) return (
+                <div className="min-h-screen flex items-center justify-center p-6 bg-slate-950">
+                    <div className="bg-white p-8 rounded-[2rem] w-full max-w-xs space-y-4 shadow-2xl text-slate-900">
+                        <h2 className="text-center font-black uppercase text-sm mb-4 border-b pb-2">Acesso Operacional</h2>
+                        <input id="n" placeholder="Nome Completo" className="w-full p-4 rounded-xl font-bold" />
+                        <select id="r" className="w-full p-4 rounded-xl font-bold" onChange={(e)=> {
+                            document.getElementById('c-div').style.display = e.target.value === "Paciente" ? "none" : "block";
+                        }}>
+                            <option value="Paciente">Paciente</option>
+                            <option value="Socorrista">Socorrista</option>
+                            <option value="Agente PAC">Agente PAC</option>
+                        </select>
+                        <div id="c-div" style={{display: 'none'}}>
+                            <input id="c" placeholder="Código de Comando" type="password" className="w-full p-4 border-2 border-blue-600 rounded-xl font-bold" />
+                        </div>
+                        <button onClick={() => {
+                            const nome = document.getElementById('n').value;
+                            const role = document.getElementById('r').value;
+                            const code = document.getElementById('c').value;
+                            if(!nome) return alert("Digite seu nome");
+                            if(role !== "Paciente" && code !== CODIGO_OFICIAL) return alert("Código Inválido!");
+                            const d = { nome, role };
+                            localStorage.setItem("pac_user", JSON.stringify(d));
+                            setUser(d);
+                        }} className="w-full bg-blue-700 text-white p-5 rounded-xl font-black uppercase shadow-lg">Entrar</button>
+                    </div>
+                </div>
+            );
+
+            if (view === "home") return (
+                <div className="min-h-screen flex flex-col items-center justify-center p-8 bg-slate-950 text-center fade-in">
+                    <h1 className="text-3xl font-black uppercase text-white leading-none mb-2">PATRULHA AÉREA CIVIL</h1>
+                    <p className="text-[10px] text-blue-400 font-bold mb-12 tracking-[0.3em]">COMANDO RIO DE JANEIRO</p>
+                    <div className="w-full max-w-xs space-y-4">
+                        {(user.role === 'Paciente' || user.role === 'Agente PAC') && (
+                            <button onClick={() => {setView("app"); setActiveTab("novo");}} className="w-full bg-emerald-600 p-6 rounded-3xl font-black uppercase text-xs shadow-xl flex items-center justify-center gap-3 text-white">
+                                <i data-lucide="ambulance"></i> SOLICITAR TRANSPORTE
+                            </button>
+                        )}
+                        <button onClick={() => {setView("app"); setActiveTab("lista");}} className="w-full bg-blue-600 p-6 rounded-3xl font-black uppercase text-xs shadow-xl flex items-center justify-center gap-3 text-white">
+                            <i data-lucide="list"></i> VER MISSÕES ATIVAS
+                        </button>
+                        <button onClick={() => {localStorage.removeItem("pac_user"); window.location.reload();}} className="w-full text-slate-500 text-[10px] font-bold uppercase mt-10 underline">
+                            Sair ({user.nome})
+                        </button>
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen bg-slate-100 flex flex-col text-slate-900">
+                    <header className="bg-slate-950 p-4 flex justify-between items-center text-white border-b-2 border-blue-600">
+                        <button onClick={() => setView("home")} className="p-2 bg-slate-800 rounded-lg"><i data-lucide="chevron-left"></i></button>
+                        <span className="font-black text-[10px] uppercase tracking-widest">MODO {user.role}</span>
+                        <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center font-bold text-[10px]">PAC</div>
+                    </header>
+                    <main className="flex-1 p-4 overflow-y-auto pb-24">
+                        {activeTab === "lista" && (
+                            <div className="space-y-4">
+                                {chamados.map(c => (
+                                    <div key={c.id} className="bg-white p-5 rounded-3xl shadow-lg border-l-8 border-blue-700 fade-in">
+                                        <div className="flex justify-between text-[9px] font-black mb-3 text-blue-700 uppercase">
+                                            <span className={c.status === 'Aguardando' ? 'text-red-500' : 'text-emerald-600'}>
+                                                STATUS: {c.status}
+                                            </span>
+                                            <span>{c.hora}</span>
+                                        </div>
+                                        <p className="font-black text-xl uppercase mb-1">{c.paciente}</p>
+                                        <div className="space-y-2 text-[11px] font-bold border-t pt-3 mb-4 text-slate-600">
+                                            <p className="flex items-center gap-2"><i data-lucide="map-pin" className="text-red-500 w-4 h-4"></i> {c.origem}</p>
+                                            <p className="flex items-center gap-2"><i data-lucide="navigation-2" className="text-emerald-500 w-4 h-4"></i> {c.destino}</p>
+                                        </div>
+                                        {(user.role === "Socorrista" || user.role === "Agente PAC") && (
+                                            <button onClick={() => avancarEtapa(c)} className="w-full bg-slate-900 text-white py-4 rounded-xl font-black text-xs uppercase flex items-center justify-center gap-2">
+                                                <i data-lucide="navigation"></i> 
+                                                {c.status === "Aguardando" ? "Iniciar GPS / Aceitar" : 
+                                                 c.status === "Em Trânsito" ? "Cheguei no Local / Ir ao Destino" : "Finalizar Missão"}
+                                            </button>
+                                        )}
+                                        {user.role === "Agente PAC" && (
+                                            <button onClick={() => deletarChamado(c.id)} className="w-full mt-4 text-red-400 font-bold text-[9px] uppercase border-t pt-2">Excluir Registro</button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        {activeTab === "novo" && (
+                            <form onSubmit={async (e)=>{
+                                e.preventDefault();
+                                const f = e.target;
+                                const btn = f.querySelector('button');
+                                btn.disabled = true;
+                                btn.innerText = "ENVIANDO...";
+                                const novoChamado = { 
+                                    paciente: f.p.value, 
+                                    origem: f.o.value, 
+                                    destino: f.d.value, 
+                                    status: "Aguardando", 
+                                    hora: new Date().toLocaleTimeString(),
+                                    hora_timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                                };
+                                try {
+                                    await db.collection("Chamados").add(novoChamado);
+                                    f.reset();
+                                    setActiveTab("lista");
+                                } catch (err) {
+                                    alert("Erro ao enviar! Verifique se as Regras do Firestore estão públicas.");
+                                    btn.disabled = false;
+                                }
+                            }} className="bg-white p-6 rounded-[2.5rem] shadow-xl space-y-4">
+                                <h3 className="font-black uppercase text-xs text-blue-700 text-center tracking-widest">Nova Solicitação</h3>
+                                <input name="p" placeholder="NOME DO PACIENTE" required className="w-full p-4 rounded-2xl font-bold text-xs" />
+                                <input name="o" placeholder="ENDEREÇO DE BUSCA" required className="w-full p-4 rounded-2xl font-bold text-xs" />
+                                <input name="d" placeholder="HOSPITAL DE DESTINO" required className="w-full p-4 rounded-2xl font-bold text-xs" />
+                                <button className="w-full bg-emerald-600 text-white p-5 rounded-2xl font-black uppercase text-xs shadow-lg mt-4">Enviar Chamado</button>
+                            </form>
+                        )}
+                    </main>
+                    <nav className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t flex justify-around shadow-[0_-5px_15px_rgba(0,0,0,0,0.05)]">
+                        <button onClick={() => setActiveTab("lista")} className={activeTab === 'lista' ? 'text-blue-600' : 'text-slate-300'}><i data-lucide="list"></i></button>
+                        {(user.role === "Agente PAC" || user.role === "Paciente") && (
+                            <button onClick={() => setActiveTab("novo")} className={activeTab === 'novo' ? 'text-blue-600' : 'text-slate-300'}><i data-lucide="plus-circle"></i></button>
+                        )}
+                    </nav>
+                </div>
+            );
+        }
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
